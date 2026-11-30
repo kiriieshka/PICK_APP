@@ -1,0 +1,67 @@
+import 'package:flutter/material.dart';
+import '../data/store.dart';
+import '../domain/models.dart';
+import 'design.dart';
+import 'social_style.dart';
+import 'cloud_social.dart';
+import 'online_play.dart';
+import 'team_chat.dart';
+import 'training.dart';
+import 'sport_poster.dart';
+import 'priduroc.dart';
+import 'courts.dart';
+const demoPlayers=['Alex Morgan','Jordan Lee','Sam Rivera','Taylor Brooks'];
+class LocalCommunityPage extends StatefulWidget{final AppStore store;const LocalCommunityPage(this.store,{super.key});@override State<LocalCommunityPage> createState()=>_LocalCommunityPageState();}
+class _LocalCommunityPageState extends State<LocalCommunityPage>{
+  Future<void> editNote({int? index})async{final data=widget.store.data;var text=index==null?'':data.notes[index];final result=await showDialog<String>(context:context,builder:(c)=>AlertDialog(title:PickText(index==null?'Add private note':'Edit note'),content:TextFormField(initialValue:text,onChanged:(v)=>text=v,minLines:4,maxLines:8,maxLength:2000,decoration:InputDecoration(hintText:tr(c,'Write a private note'))),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const PickText('Cancel')),FilledButton(onPressed:()=>Navigator.pop(c,text.trim()),child:const PickText('Save'))]));if(!mounted||result==null||result.isEmpty||widget.store.data!=data)return;if(index==null){data.notes.insert(0,result);}else if(index<data.notes.length){data.notes[index]=result;}widget.store.changed();setState((){});}
+  @override Widget build(BuildContext c){final s=widget.store;return ListenableBuilder(listenable:s,builder:(c,_)=>PageScroll(children:[
+    SocialCard(child:Row(children:[const OrangeIcon(Icons.lock_outline,size:48),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[heading('Private journal'),subtitle(c,'Only on this device. Not shared online.')]))])),gap(18),socialButton('Add private note',()=>editNote(),icon:Icons.edit_note_rounded),section('My notes'),
+    if(s.data.notes.isEmpty)socialEmpty(c,Icons.edit_note_rounded,'No notes yet.','Write down what worked and what to improve.'),
+    for(final (i,n) in s.data.notes.indexed)...[SocialCard(onTap:()=>editNote(index:i),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(children:[Icon(Icons.edit_note,color:accentText(c)),const SizedBox(width:8),Expanded(child:subtitle(c,'Training note')),PopupMenuButton<String>(onSelected:(v)async{if(v=='edit'){await editNote(index:i);}else if(await confirm(c,'Delete note','Remove this private note?')&&mounted&&i<s.data.notes.length){s.data.notes.removeAt(i);s.changed();}},itemBuilder:(_)=>[const PopupMenuItem(value:'edit',child:PickText('Edit note')),const PopupMenuItem(value:'delete',child:PickText('Delete note'))])]),gap(8),Text(n,style:const TextStyle(fontSize:16,height:1.45))])),gap(10)],
+    if(s.data.posts.isNotEmpty)...[section('Saved local results'),for(final p in s.data.posts)tile(c,Icons.sports_basketball,p['text'],'Local published result',onTap:p['workoutId']==null||!s.data.workouts.any((w)=>w.id==p['workoutId'])?null:()=>open(c,ResultPage(s,p['workoutId'])),trailing:IconButton(tooltip:tr(c,'Remove post'),onPressed:(){s.data.posts.remove(p);s.changed();},icon:const Icon(Icons.delete_outline)))],
+  ]));}
+}
+class DemoPlayerPage extends StatelessWidget{final AppStore store;final String name;const DemoPlayerPage(this.store,this.name,{super.key});@override Widget build(BuildContext c)=>ListenableBuilder(listenable:store,builder:(c,_)=>PickPage('Demo player',[Center(child:CircleAvatar(radius:42,child:PickText(name[0]))),gap(),heading(name),subtitle(c,'Fictional profile. No actual athlete information or stats.'),gap(),FilledButton(onPressed:(){if(!store.data.follows.remove(name))store.data.follows.add(name);store.changed();},child:PickText(store.data.follows.contains(name)?'Unfollow':'Follow')),OutlinedButton(onPressed:(){store.data.follows.remove(name);if(!store.data.blocked.contains(name))store.data.blocked.add(name);store.changed();Navigator.pop(c);},child:const PickText('Block player'))]));}
+class CompetitionsPage extends StatelessWidget {
+  final AppStore store;const CompetitionsPage(this.store,{super.key});
+  @override Widget build(BuildContext c)=>PageScroll(children:[heading('Competitions'),gap(12),const SportPoster(),gap(22),socialRow(c,Icons.emoji_events_outlined,'Battles',sub:'Practice with real players',onTap:()=>open(c,OnlinePlayPage(store,teams:false))),socialRow(c,Icons.sports_basketball_rounded,'Priduroc Battle',sub:'1×1 • 3×3 • 5×5',onTap:()=>open(c,PridurocPage(store))),socialRow(c,Icons.leaderboard_outlined,'Leaderboards',sub:'Personal records board',onTap:()=>open(c,LocalLeaderboard(store)))]);
+}
+class ChallengePage extends StatelessWidget{final AppStore store;final String id,title;final int goal;const ChallengePage(this.store,this.id,this.title,this.goal,{super.key});@override Widget build(BuildContext c)=>ListenableBuilder(listenable:store,builder:(c,_){final n=id=='daily'?store.todayMade:store.stats.made;return PickPage(title,[heading(title),subtitle(c,id=='daily'?'Today, local time • 50 bonus coins once per day':'Lifetime local practice • no server prize'),gap(),LinearProgressIndicator(value:(n/goal).clamp(0,1).toDouble(),color:orange),gap(),PickText('$n / $goal made'),PickText('Rules: record made shots in any shooting session. Manual results are not competitive evidence.'),gap(),FilledButton(onPressed:(){if(!store.data.challenges.contains(id))store.data.challenges.add(id);store.changed();open(c,DrillDetail(store,store.findDrill('daily')!));},child:const PickText('Join & train'))]);});}
+class LocalLeaderboard extends StatefulWidget{final AppStore store;const LocalLeaderboard(this.store,{super.key});@override State<LocalLeaderboard> createState()=>_LocalLeaderboardState();}
+class _LocalLeaderboardState extends State<LocalLeaderboard>{String metric='Made shots',period='All time';@override Widget build(BuildContext c){final now=DateTime.now();final list=widget.store.data.workouts.where((w)=>period=='All time'||now.difference(w.started).inDays<7).toList();double score(WorkoutResult w)=>switch(metric){'Accuracy'=>w.attempts>=10?w.accuracy!*100:-1,'Reps'=>w.reps.toDouble(),_=>w.made.toDouble()};list.removeWhere((w)=>score(w)<0);list.sort((a,b)=>score(b).compareTo(score(a)));return PickPage('Personal leaderboard',[subtitle(c,'Unverified manual sessions; not a global ranking.'),gap(),DropdownButtonFormField(value:metric,items:['Made shots','Accuracy','Reps'].map((x)=>DropdownMenuItem(value:x,child:PickText(x))).toList(),onChanged:(v)=>setState(()=>metric=v!)),gap(),DropdownButtonFormField(value:period,items:['All time','Last 7 days'].map((x)=>DropdownMenuItem(value:x,child:PickText(x))).toList(),onChanged:(v)=>setState(()=>period=v!)),gap(),for(final (i,w) in list.indexed)tile(c,Icons.emoji_events,'#${i+1} ${w.drill.title}',score(w).toStringAsFixed(metric=='Accuracy'?1:0),onTap:()=>open(c,ResultPage(widget.store,w.id))),if(list.isEmpty)const Panel(child:PickText('No eligible results.'))]);}}
+class BattleEditor extends StatefulWidget{final AppStore store;const BattleEditor(this.store,{super.key});@override State<BattleEditor> createState()=>_BattleEditorState();}
+class _BattleEditorState extends State<BattleEditor>{String opponent='',drill='daily';@override Widget build(BuildContext c)=>PickPage('Create battle',[subtitle(c,'Same-device practice: enter both results manually. No remote invitation.'),gap(),TextField(onChanged:(v)=>opponent=v,decoration:InputDecoration(labelText:tr(c,'Opponent alias (no personal details)'))),gap(),DropdownButtonFormField<String>(isExpanded:true,value:drill,items:widget.store.drills.where((d)=>d.shooting&&!d.premium).map((d)=>DropdownMenuItem(value:d.id,child:PickText(d.title))).toList(),onChanged:(v)=>setState(()=>drill=v!)),gap(),FilledButton(onPressed:(){if(opponent.trim().isEmpty){toast(c,'Enter an alias');return;}final b={'id':newId(),'title':widget.store.findDrill(drill)!.title,'drill':drill,'opponent':opponent.trim(),'status':'Pending local acceptance'};widget.store.data.battles.add(b);widget.store.changed();Navigator.pop(c);},child:const PickText('Create practice battle'))]);}
+class BattlePage extends StatelessWidget{final AppStore store;final String id;const BattlePage(this.store,this.id,{super.key});@override Widget build(BuildContext c)=>ListenableBuilder(listenable:store,builder:(c,_){final b=store.data.battles.firstWhere((x)=>x['id']==id);return PickPage('Battle',[heading(b['title']),PickText('You vs ${b['opponent']}'),subtitle(c,'Same-device manual score. No rewards or verified ranking.'),gap(),PickText(b['status']),if(b['status']=='Pending local acceptance')FilledButton(onPressed:(){b['status']='Accepted locally';store.changed();},child:const PickText('Accept on this device')),if(b['status']=='Accepted locally')...[FilledButton(onPressed:()=>open(c,DrillDetail(store,store.findDrill(b['drill'])!)),child:const PickText('Train for battle')),OutlinedButton(onPressed:()async{final own=await ask(c,'Your made shots',hint:'Non-negative integer');if(!c.mounted||own==null)return;final other=await ask(c,'Opponent made shots',hint:'Non-negative integer');final a=int.tryParse(own),z=int.tryParse(other??'');if(a==null||z==null||a<0||z<0){if(c.mounted)toast(c,'Enter valid scores');return;}b['own']=a;b['other']=z;b['status']='Completed';b['winner']=a==z?'Draw':a>z?'You':b['opponent'];store.changed();},child:const PickText('Enter both practice scores'))],if(b['status']=='Completed')Panel(child:PickText('${b['own']} : ${b['other']}\nWinner: ${b['winner']}'))]);});}
+class LocalTeamsPage extends StatelessWidget {
+ final AppStore store;const LocalTeamsPage(this.store,{super.key});
+ @override Widget build(BuildContext c)=>ListenableBuilder(listenable:store,builder:(c,_)=>PickPage('Local team planner',[
+  subtitle(c,'Private roster on this device. For real invitations use Teams.'),gap(),
+  for(final t in store.data.teams)socialRow(c,Icons.shield_outlined,t['name'].toString(),sub:'${(t['members'] as List).length+1} ${tr(c,'Players')}',onTap:()=>open(c,TeamPage(store,t['id']))),
+  if(store.data.teams.isEmpty)socialEmpty(c,Icons.groups_outlined,'No teams yet.','Create a private roster for practice.'),gap(),
+  socialButton('Create team',()async{final name=await ask(c,'Create team');if(name==null)return;store.data.teams.add({'id':newId(),'name':name,'description':'','members':<Map<String,dynamic>>[]});store.changed();},icon:Icons.add_rounded),
+ ]));
+}
+class TeamPage extends StatelessWidget {
+ final AppStore store;final String id;const TeamPage(this.store,this.id,{super.key});
+ @override Widget build(BuildContext c)=>ListenableBuilder(listenable:store,builder:(c,_){final t=store.data.teams.firstWhere((t)=>t['id']==id);final members=t['members'] as List;return PickPage(t['name'],[
+  Container(padding:const EdgeInsets.all(24),decoration:BoxDecoration(color:const Color(0xFFDA4900),borderRadius:BorderRadius.circular(20)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Icon(Icons.shield_outlined,color:Colors.white,size:40),gap(12),Text(t['name'].toString(),style:const TextStyle(fontSize:28,color:Colors.white,fontWeight:FontWeight.w900)),const PickText('Local roster',style:TextStyle(color:Colors.white))])),
+  section('Roster'),socialRow(c,Icons.person_outline,store.profile.name,sub:tr(c,'Owner')),
+  for(final raw in members)Builder(builder:(c){final m=raw as Map;return socialRow(c,Icons.person_outline,m['name'].toString(),sub:tr(c,m['role'].toString()),trailing:PopupMenuButton<String>(onSelected:(r){if(r=='remove'){members.remove(m);}else{m['role']=r;}store.changed();},itemBuilder:(_)=>[for(final r in ['Admin','Coach','Player'])PopupMenuItem(value:r,child:PickText(r)),const PopupMenuItem(value:'remove',child:PickText('Remove roster entry'))]));}),
+  socialButton('Add roster entry',()async{final name=await ask(c,'Add roster alias');if(name!=null){members.add({'name':name,'role':'Player'});store.changed();}},icon:Icons.person_add_alt_1),gap(),
+  socialRow(c,Icons.edit_outlined,'Edit description',sub:t['description'].toString(),onTap:()async{final desc=await ask(c,'Edit description',initial:t['description']);if(desc!=null){t['description']=desc;store.changed();}}),
+  section('Your team contribution'),SocialCard(child:Row(children:[metric(store.stats.workouts.length.toString(),'Workouts'),metric(store.stats.made.toString(),'Made shots')])),gap(),subtitle(c,'Private roster on this device. For real invitations use Teams.'),
+ ]);});
+}
+class CommunityPage extends StatelessWidget {
+ final AppStore store; const CommunityPage(this.store,{super.key});
+ @override Widget build(BuildContext c)=>PageScroll(children:[heading('Community'),gap(12),const SportPoster(team:true),gap(22),
+  socialRow(c,Icons.groups_outlined,'Teams',sub:'Your team and roster',onTap:()=>open(c,TeamsPage(store))),
+  socialRow(c,Icons.forum_outlined,'Team chats',sub:'Talk to your teammates',onTap:()=>open(c,TeamChatsPage(store))),
+  socialRow(c,Icons.people_alt_outlined,'Friends',sub:'Find players and manage friends',onTap:()=>open(c,CloudSocialPage(store))),
+  socialRow(c,Icons.place_outlined,'Courts',sub:'Find courts and see live player counts',onTap:()=>open(c,CourtsPage(store))),
+ ]);
+}
+class TeamsPage extends StatelessWidget {
+ final AppStore store;const TeamsPage(this.store,{super.key});
+ @override Widget build(BuildContext c)=>OnlinePlayPage(store,teams:true);
+}
