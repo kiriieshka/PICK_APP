@@ -1,0 +1,49 @@
+﻿# Flutter
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+.gradle/
+.idea/
+local.properties
+ios/Pods/
+ios/.symlinks/
+**/Flutter/ephemeral/
+
+# Signing
+*.jks
+*.keystore
+key.properties
+
+# Python
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# Database
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local files
+dev-mail/
+uploads/
+*.log
+*.bak
+*.zip
+*backup*/
+*backups*/
+
+# System
+.DS_Store
+Thumbs.db
